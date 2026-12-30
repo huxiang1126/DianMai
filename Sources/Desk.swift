@@ -42,12 +42,14 @@ final class Desk: NSObject, ObservableObject {
   @Published var density =
     Density(rawValue: UserDefaults.standard.string(forKey: "density") ?? "") ?? .regular
   func selectDensity(_ value: Density) {
+    guard canConfigure else { return }
     density = value
     UserDefaults.standard.set(value.rawValue, forKey: "density")
   }
   @Published var palette =
     Palette(rawValue: UserDefaults.standard.string(forKey: "palette") ?? "") ?? .ink
   func choose(_ name: Palette) {
+    guard canConfigure else { return }
     palette = name
     UserDefaults.standard.set(name.rawValue, forKey: "palette")
   }
@@ -64,7 +66,7 @@ final class Desk: NSObject, ObservableObject {
   private var expiry: Timer?
   private var silence: Timer?
   func devices() {
-    guard stage == .idle, !locked, training == nil else { return }
+    guard canConfigure, !paused, panelVisible else { return }
     ports = MicPort.candidates()
     hint = ""
     page = .devices
@@ -140,7 +142,7 @@ final class Desk: NSObject, ObservableObject {
     selected = binding
     binding.save()
     if training != nil { endLesson() } else { startHID() }
-    page = .practice
+    page = .settings
   }
 
   private let voice = CommandWindow()
@@ -170,22 +172,41 @@ final class Desk: NSObject, ObservableObject {
   private var locked = false
   private var activeMic = false
   private var busyUntil = 0.0
-  private var inPractice: Bool {
-    page == .practice && NSApp.isActive && editor?.window?.isKeyWindow == true
+  // An external decision returns to .idle before the editor has applied it.
+  // Leave the target, the controls and the countdown alone until that work is done.
+  var canConfigure: Bool {
+    stage == .idle && !locked && !fnDown && now >= busyUntil && training == nil
   }
+  private var inPractice: Bool {
+    panelVisible && page == .practice && NSApp.isActive && editor?.window?.isKeyWindow == true
+  }
+  var canBeginFromButton: Bool { !panelVisible || inPractice }
   weak var editor: NSTextView?
 
   var status: (() -> Void)?
   var showWindow: (() -> Void)?
+  var showPractice: (() -> Void)?
   var hideWindow: (() -> Void)?
   private var now: Double { ProcessInfo.processInfo.systemUptime }
-  @Published var hold = UserDefaults.standard.object(forKey: "hold") as? Double ?? 2.2
+  @Published var hold = ReviewGate(
+    duration: UserDefaults.standard.double(forKey: "hold")).duration
   @Published var soundEnabled = UserDefaults.standard.bool(forKey: "sound")
   @Published var dynamics = UserDefaults.standard.object(forKey: "meter") as? Bool ?? true
-  func advanceHold() {
-    guard stage == .idle else { return }
-    hold = hold == 2.2 ? 3 : hold == 3 ? 1.6 : 2.2
+  func selectHold(_ duration: TimeInterval) {
+    guard canConfigure, ReviewGate.durations.contains(duration) else { return }
+    hold = duration
     UserDefaults.standard.set(hold, forKey: "hold")
+  }
+  func toggleSound() {
+    guard canConfigure else { return }
+    soundEnabled.toggle()
+    UserDefaults.standard.set(soundEnabled, forKey: "sound")
+  }
+  func toggleDynamics() {
+    guard canConfigure else { return }
+    dynamics.toggle()
+    UserDefaults.standard.set(dynamics, forKey: "meter")
+    if dynamics && !hasMic { requestMic() }
   }
   var canSend: Bool {
     (target?.maySend == true || isTest)
@@ -294,6 +315,7 @@ final class Desk: NSObject, ObservableObject {
   }
   @objc private func suspend() {
     locked = true
+    if panelVisible { hideWindow?() }
     endLesson()
     reset("已暂停", "解锁后重新开始", show: false)
     remote.stop()
@@ -389,6 +411,9 @@ final class Desk: NSObject, ObservableObject {
   }
   func button() {
     guard !paused, !locked, training == nil, attached == 1, !hidError else { return }
+    // A nonactivating menu can be visible while Codex is still frontmost.
+    // Only the explicit practice editor accepts a new session inside this app.
+    if stage == .idle && !canBeginFromButton { return }
     if selected != .first && Receiver.audio(for: selected.port) == nil {
       if stage != .idle { reset("麦克风已断开", "不发送") }
       return
@@ -456,7 +481,6 @@ final class Desk: NSObject, ObservableObject {
       reset("请先结束当前语音", "松开键盘上的修饰键后重试")
       return
     }
-    if NSApp.isActive && panelVisible && (page != .practice || !inPractice) { return }
     isTest = inPractice
     trace(isTest ? "session practice" : "session other app")
     if isTest, let e = editor {
@@ -1001,11 +1025,6 @@ final class Desk: NSObject, ObservableObject {
       canvas?.brush.live = false
       meter.stop { _ in }
     }
-  }
-  func openPanel() {
-    guard stage == .idle else { return }
-    message = paused ? "遥控已暂停" : "按一下对频键试写"
-    detail = "只在点麦里演练，不会真的发送"
   }
   func reset(_ title: String, _ subtitle: String, show: Bool = true) {
     trace("idle · " + title)

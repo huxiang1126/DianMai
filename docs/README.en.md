@@ -1,26 +1,78 @@
-# DianMai for Mac
+# DianMai for Mac · 2.8
 
-Use a wireless microphone as a dictation remote for WeType (微信输入法). Tested on an Apple silicon Mac with macOS 26, a first-generation DJI Mic USB receiver and two transmitters. The two transmitters send the same button code.
+Dictate with the link button on your wireless mic. Let WeType (微信输入法) clean up the draft, read it in Codex, then decide whether to send.
 
-## Build and connect
+[中文说明](../README.md) · [Release notes](https://github.com/huxiang1126/DianMai/releases/tag/v2.8)
 
-With the macOS 26 SDK and Swift installed, run `bash tools/test.sh` and then `bash tools/build.sh --install` in the repository. Open 点麦 from Applications. The build uses your local Apple Development identity if available, otherwise an ad hoc signature. This is a source release.
+## Menu bar settings
 
-Connect the receiver via USB. Select Wireless Microphone RX in WeType, enable its smart cleanup feature, and configure hold-Fn dictation. Allow Accessibility and enable the remote. Microphone access is used for reactive particles and a local Mandarin undo command. Some configurations also require Input Monitoring.
+Click or right-click the dotted circle while idle. Settings now open under the menu bar. Only **··· → 试写** (practice) opens full screen.
 
-## Controls
+<img src="menu.png" width="342" alt="DianMai menu preview with amber particles, high density and a 2.2-second delay">
+
+- Open a control under the sample sentence. Hover to preview a color, density or delay, then click to save. Choose 1.6, 2.2 (default) or 3 seconds.
+- Click **让声音像丝带** to preview the countdown. Click again to stop. The preview uses synthetic levels, leaves the microphone off and sends nothing.
+- Click the device name to switch microphones. **···** contains voice undo, particle motion, sounds, practice, pause and quit.
+- Press Escape, click outside or click the dotted circle again to close settings before dictating. Clicking the circle during an external dictation, review or countdown leaves that session alone.
+
+## Install or upgrade
+
+This source release requires an Apple silicon Mac, macOS 26 or later, WeType, Swift, the macOS 26 SDK and signing tools. There are no third-party Swift packages.
+
+**New install.** Clone the repository or extract the [2.8 source ZIP](https://github.com/huxiang1126/DianMai/archive/refs/tags/v2.8.zip) and open the folder containing `tools` in Terminal. Skip the clone step if using the ZIP.
+
+```bash
+git clone https://github.com/huxiang1126/DianMai.git
+cd DianMai
+```
+
+**Upgrading from 2.7.** Right-click the dotted circle and choose **退出点麦** to quit. In 2.8, Quit is under **···**. Pausing leaves the app running. Run `git pull --ff-only` on `main` in the existing checkout, or switch to the newly extracted ZIP folder.
+
+**Build and open** for either path.
+
+```bash
+bash tools/test.sh &&
+  bash tools/check-menu.sh &&
+  bash tools/build.sh --install &&
+  open /Applications/点麦.app
+```
+
+The installer backs up an existing copy with the same bundle ID under `build/`. It signs locally with an Apple Development identity if available, otherwise with an ad hoc signature. Recheck permissions in System Settings if needed after rebuilding.
+
+## Try it without sending
+
+1. Connect the receiver via USB. In WeType, select **Wireless Microphone RX** for the first-generation DJI Mic, enable smart cleanup and set dictation to hold Fn.
+2. Click the dotted circle. Follow the upper-left prompts for **允许辅助功能** (Accessibility) and, if shown, **允许读取对频键** (Input Monitoring). Click **启用遥控** to enable the remote.
+3. Under **···**, allow microphone access for **语音撤销** (voice undo) or **颗粒动态** (reactive particles). Voice undo also requires the Simplified Chinese speech model on your Mac. If you see **本地模型不可用**, install the model and reopen DianMai. Button undo still works.
+4. Choose **··· → 试写**. Tap the side link button, speak, then tap once to stop. When the text settles, tap twice to simulate a send. Practice uses your mic but never submits a message. Press Escape or click the circle to leave.
+
+## Dictate in Codex
 
 ![Amber particles leaving the last few strokes and settling into new characters](plume.gif)
 
 *The app renderer using the high-density setting and synthetic voice levels.*
 
-Click the dotted circle in the menu bar for a sandbox. Right-click to change timing, particle density, color or microphone. To send for real, focus an empty multiline composer in Codex for Mac.
+Focus an **empty multiline composer in Codex for Mac**. Use short taps on the transmitter’s link button, releasing each time. Leave the red record button alone.
 
-- Tap the link button once to start, speak, then tap once to stop.
-- Wait for the text to settle. Press twice, releasing each time. The second press starts a 2.2-second countdown by default. The two presses must be less than 3.2 seconds apart. Very rapid taps can be lost by the receiver.
-- Tap a third time before the warm particles disappear to stop the send and delete the verified insertion. You can also say “撤销” on its own while listening is active, usually for 10 seconds after the draft settles. Requires the installed Simplified Chinese speech model. There is no spoken send command.
-- Doing nothing leaves the draft intact unless the second press has started a countdown. An already sent message cannot be recalled.
+| Action | Result |
+| --- | --- |
+| Tap once | Start dictation. Speak when WeType starts listening. |
+| Tap again | Stop and let WeType finish editing. This tap does not count toward sending. |
+| Tap twice after the text settles | The particles gather, turn warm, then fade. DianMai presses Return after a final check. |
+| Tap a third time before the warm particles disappear | Stop the send and remove only the verified insertion. |
+| Say “撤销” by itself while listening is active | Undo without a button press. There is no spoken send command. |
+| Do nothing or confirm just once | Keep the draft. Review expires 45 seconds after the text settles. |
 
-Other USB microphones can try **学习按键** in the device picker. This requires a matching USB microphone and a separate HID collection with repeatable press and release reports. Tap the same button three times, select **使用这个按键**, then enable the remote again. No other model has been verified on physical hardware.
+Make the second tap within 3.2 seconds of the first. Gaps shorter than 180 ms are filtered out. The first-generation receiver can miss rapid taps, including the third tap. **You cannot recall a sent message.**
 
-WeType handles transcription under its own settings. DianMai keeps its voice command processing on the Mac and stores no recordings or dictated text. The in-app practice area never submits a message.
+A few particles to the right of the text indicate voice undo is listening, normally for 10 seconds after the draft settles. A countdown extends this window. Only while listening can speech pause a send. An unclear command leaves the draft in place.
+
+DianMai checks the focused field and the inserted text again before acting. Other editors and composers with an existing draft never get a simulated Return or a warm countdown. If the insertion can be verified, you can still tap three times within the same timing limits or use voice undo.
+
+## Devices and privacy
+
+Hardware tested with one first-generation DJI Mic USB receiver and two transmitters. Both send the same button code, so use one at a time. Other models are experimental. A physical link button alone does not establish compatibility.
+
+For a USB mic with a separate HID control interface, click the device name or **选择麦克风**, select **学习按键** for that device, tap the same button three times and wait briefly. Click **使用这个按键**, select the matching input in WeType and re-enable the remote.
+
+WeType handles transcription under its own settings. DianMai processes voice undo locally and saves no audio or dictated text. [Device details (中文)](devices.md) · [Privacy (中文)](privacy.md)

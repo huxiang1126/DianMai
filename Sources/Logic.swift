@@ -86,10 +86,11 @@ struct Review {
 struct ReviewGate {
   enum Reply: Equatable { case waiting, first, countdown, undo, send, retain, listen }
   static let window: TimeInterval = 2.2
+  static let durations: [TimeInterval] = [1.6, window, 3]
   static let pairWindow: TimeInterval = 3.2
   let duration: Double
   init(duration: Double = ReviewGate.window) {
-    self.duration = [1.6, 2.2, 3.0].contains(duration) ? duration : Self.window
+    self.duration = Self.durations.contains(duration) ? duration : Self.window
   }
   private(set) var taps = 0
   private(set) var last: TimeInterval = 0

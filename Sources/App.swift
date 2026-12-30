@@ -14,15 +14,12 @@ final class StudioWindow: NSPanel {
     super.sendEvent(event)
   }
 }
-final class PassivePanel: NSPanel {
-  override var canBecomeKey: Bool { false }
-  override var canBecomeMain: Bool { false }
-}
 @main final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
   let desk = Desk()
   var window: StudioWindow!
   var overlay: PassivePanel!
   var item: NSStatusItem!
+  private var settings: MenuPanel?
   let ink = InkView(frame: .init(x: 0, y: 0, width: 250, height: 70))
   static func main() {
     let app = NSApplication.shared
@@ -83,7 +80,8 @@ final class PassivePanel: NSPanel {
     overlay.contentView = ink
     desk.canvas = ink
     desk.status = { [weak self] in self?.update() }
-    desk.showWindow = { [weak self] in self?.present() }
+    desk.showWindow = { [weak self] in self?.openSettings() }
+    desk.showPractice = { [weak self] in self?.openPractice() }
     desk.hideWindow = { [weak self] in self?.dismiss() }
     window.dismiss = desk.hideWindow
     desk.fallback = { [weak self] in
@@ -93,15 +91,17 @@ final class PassivePanel: NSPanel {
     }
     desk.connect()
     update()
-    if !desk.live || !desk.hasAX || desk.hidError { present() }
+    if !desk.live || !desk.hasAX || desk.hidError { openSettings() }
   }
   func update() {
     let missing = !desk.ready
+    let expanded = settings != nil
     let symbol = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
       NSColor.labelColor.setFill()
       for i in 0..<(missing ? 9 : 12) {
-        let a = CGFloat(i) * CGFloat.pi / 6.0
-        let p = NSPoint(x: 9 + cos(a) * 5.4, y: 9 + sin(a) * 5.4)
+        let a = CGFloat(i) * CGFloat.pi / 6.0 + (expanded ? .pi / 12 : 0)
+        let radius: CGFloat = expanded ? 6.6 : 5.4
+        let p = NSPoint(x: 9 + cos(a) * radius, y: 9 + sin(a) * radius)
         NSBezierPath(ovalIn: NSRect(x: p.x - 0.91, y: p.y - 0.91, width: 1.82, height: 1.82)).fill()
       }
       return true
@@ -111,42 +111,71 @@ final class PassivePanel: NSPanel {
     item.button?.setAccessibilityLabel(missing ? "点麦，未就绪" : "点麦")
   }
   @objc func clicked() {
-    if window.isVisible {
+    if settings != nil || window.isVisible {
       dismiss()
     } else {
-      present(NSApp.currentEvent?.type == .rightMouseUp ? .settings : .practice)
+      openSettings()
     }
   }
-  func present(_ page: Page = .practice) {
-    if desk.stage != .idle { desk.reset("已留稿", "", show: false) }
-    if let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
-      ?? NSScreen.main
-    {
-      window.setFrame(screen.frame, display: false)
+  private func openSettings() {
+    guard settings == nil, let button = item.button else { return }
+    guard desk.canConfigure else {
+      // Never reset a dictation, invalidate an undo or obscure a live countdown.
+      if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        button.layer?.add(MenuPanel.busyPulse(), forKey: "busy")
+      }
+      return
     }
-    desk.endLesson()
-    desk.page = page
+    if window.isVisible { dismiss() }
+    desk.page = .settings
+    desk.panelVisible = true
+    let menu = MenuPanel(desk: desk, button: button)
+    settings = menu
+    menu.open()
+    update()
+  }
+  private func openPractice() {
+    guard desk.canConfigure, desk.ready, desk.live else { return }
+    let screen = settings?.screen ?? item.button?.window?.screen ?? NSScreen.main
+    closeSettings(animated: false)
+    if let screen { window.setFrame(screen.frame, display: false) }
+    desk.page = .practice
     desk.panelVisible = true
     NSApp.activate(ignoringOtherApps: true)
     window.makeKeyAndOrderFront(nil)
-    if let e = desk.editor, page == .practice { window.makeFirstResponder(e) }
+    if let e = desk.editor { window.makeFirstResponder(e) }
+  }
+  private func closeSettings(animated: Bool) {
+    guard let menu = settings else { return }
+    settings = nil
+    desk.panelVisible = false
+    desk.endLesson()
+    menu.dismiss(animated: animated)
+    desk.page = .home
+    update()
   }
   func dismiss(_ deactivate: Bool = true) {
+    if settings != nil {
+      closeSettings(animated: true)
+      return
+    }
+    guard window.isVisible else { return }
     if desk.practice && desk.stage != .idle { desk.reset("已停止", "", show: false) }
-    desk.endLesson()
     desk.panelVisible = false
     window.orderOut(nil)
+    desk.page = .home
     if deactivate { NSApp.deactivate() }
   }
   func windowDidResignKey(_ notification: Notification) {
-    if desk.panelVisible && !desk.practice { dismiss(false) }
+    if window.isVisible && settings == nil && desk.panelVisible && !desk.practice { dismiss(false) }
   }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
   {
-    present()
+    if !window.isVisible { openSettings() }
     return true
   }
   func applicationWillTerminate(_ notification: Notification) {
+    closeSettings(animated: false)
     ink.stopLink()
     desk.terminate()
   }
